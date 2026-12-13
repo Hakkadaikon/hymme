@@ -57,6 +57,15 @@
             "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/hymme_hook.py\""
           }
         ]
+      },
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/ael-hook.sh\" post-tool-use"
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [
@@ -87,6 +96,16 @@
           {
             "type": "command",
             "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/hymme_hook.py\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/ael-hook.sh\" stop"
           }
         ]
       }
