@@ -72,9 +72,13 @@ gate 2 'git add -f .ael'
 gate 2 'git add src/a.ts .ael'
 gate 2 'git add -- .ael'
 gate 0 'git add -A'
+gate 2 'git add -f .'
+gate 2 'git add --force -A'
+gate 2 "git -C $ael add .ael"
 gate 0 'git add .'
 gate 0 'git add src/a.ts'
 here="$ael/src"
+gate 2 'git -C .. add .ael'
 gate 2 'git add ../.ael'
 gate 0 'git add a.ts'
 git -C "$ael" add -f .ael

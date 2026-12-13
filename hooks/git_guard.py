@@ -91,30 +91,44 @@ def git_out(*args, cwd=None):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def adds_untracked_ael(rest):
-    """git add の引数が、管理外の .ael/(最上位に kcl.mod があり、ls-files に出ない)を指すか。"""
-    top = git_out("rev-parse", "--show-toplevel")
+def adds_untracked_ael(rest, at):
+    """git add の引数が、管理外の .ael/(最上位に kcl.mod があり、ls-files に出ない)を指すか。
+
+    -f は .git/info/exclude を越えるので、-f のときは最上位(.)とその上、-A も止める。
+    shortcut: 同じコマンド行の cd は追わない(hook の cwd と -C だけを見る)。必要になったら cmdparse の cwd 追跡を使う。
+    """
+    top = git_out("rev-parse", "--show-toplevel", cwd=at)
     if not top or not os.path.isfile(os.path.join(top, ".ael", "kcl.mod")):
         return False
     if git_out("ls-files", "--", ".ael", cwd=top):
         return False
-    paths, after = [], False
+    paths, opts, after = [], [], False
     for a in rest:
         if after or not a.startswith("-"):
             paths.append(a)
         elif a == "--":
             after = True
+        else:
+            opts.append(a)
+    force = any(o == "--force" or re.fullmatch(r"-[A-Za-z]*f[A-Za-z]*", o) for o in opts)
+    every = any(o in ("--all", "-A") or re.fullmatch(r"-[A-Za-z]*A[A-Za-z]*", o) for o in opts)
+    if force and every and not paths:
+        return True
     top = os.path.realpath(top)
     for p in paths:
-        rel = os.path.relpath(os.path.realpath(os.path.join(os.getcwd(), p)), top)
+        rel = os.path.relpath(os.path.realpath(os.path.join(at, p)), top)
         if rel == ".ael" or rel.startswith(".ael" + os.sep):
+            return True
+        if force and (rel == "." or rel.startswith("..")):
             return True
     return False
 
 
 def check_git(args):
-    j = 0
+    j, at = 0, os.getcwd()
     while j < len(args) and args[j].startswith("-"):
+        if args[j] == "-C" and j + 1 < len(args):
+            at = os.path.join(at, args[j + 1])
         j += 2 if args[j] in ("-C", "-c", "--git-dir", "--work-tree") else 1
     if j >= len(args):
         return
@@ -129,7 +143,7 @@ def check_git(args):
         if not marker_fresh("reset-flow.armed"):
             block("reset")
     elif sub == "add":
-        if adds_untracked_ael(rest):
+        if adds_untracked_ael(rest, at):
             block("ael_add")
     elif sub == "push":
         for a in rest:
