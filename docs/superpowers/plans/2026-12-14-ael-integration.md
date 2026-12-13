@@ -105,18 +105,18 @@
 ### Task 4: Record `ael check` and gate integration on it
 
 **Files:**
-- Modify: `agentloop/lib/hymme/ledgers.py` (new `ael_hash`)
+- Modify: `agentloop/lib/hymme/checks.py` (new `ael_hash`, next to `proof_hash`)
 - Modify: `agentloop/lib/hymme/hook.py` (`post_tool`)
 - Modify: `agentloop/lib/hymme/checks.py` (`MESSAGES["ael_not_checked"]`, `integration`)
 - Modify: `agentloop/lib/tests/test_hymme.py` (new `AelTest(IntegrationTest)`)
 
 **Interfaces:**
-- Produces: `ledgers.ael_hash(root: Path) -> str | None` (None without `.ael/kcl.mod`).
+- Produces: `checks.ael_hash(root: Path) -> str | None` (None without `.ael/kcl.mod`).
 - Produces: run records `{"name": "ael", "entry": "ael", "exit": int, "strict": bool, "change": str, "ael": str | None}`.
 - Consumes: `ctx.change()`, `store.append`, `ctx.recs("run", entry="ael", change=...)`.
 
 - [ ] **Step 1: Write the failing tests** in `AelTest`, whose `setUp` writes `.ael/kcl.mod` and `.ael/system.k` (untracked) and calls `self.review()` so only the AEL condition is left:
-  - `test_ael_check_run_is_recorded`: `self.ran("ael check --strict --yes")` → one `run` record with `entry == "ael"`, `exit == 0`, `strict is True`, `change == Ctx(...).change()`, `ael == ledgers.ael_hash(self.root)`.
+  - `test_ael_check_run_is_recorded`: `self.ran("ael check --strict --yes")` → one `run` record with `entry == "ael"`, `exit == 0`, `strict is True`, `change == Ctx(...).change()`, `ael == checks.ael_hash(self.root)`.
   - `test_ael_check_after_cd_is_recorded`: `cd . && ael check --strict --yes` → recorded with `exit == 0`.
   - `test_ael_check_with_other_commands_is_not_a_pass`: `ael check --strict | tail -3` and `ael check --strict; true` → records with `exit != 0`, and `self.bash(self.pr)[0] == 2`.
   - `test_ael_check_inside_script_is_not_recorded`: `bash check.sh` → no `entry == "ael"` record.
@@ -136,7 +136,7 @@
   - `test_integration_ignores_ael_without_kcl_mod`: `.ael/system.k` only → exit 0.
   - `test_ael_rule_removal_is_not_counted_as_weakening`: `checks.weakened("-    forbids = [ref.component(\"infra\")]\n")` → `[]`.
 - [ ] **Step 2: Run** `python3 -m unittest discover -s agentloop/lib/tests -k Ael` — Expected: failures (no `ael_hash`, no record, no gate).
-- [ ] **Step 3: Implement** `ledgers.ael_hash`, the record in `hook.post_tool` (for each `ael` command whose first argument is `check`: `strict = "--strict" in args`; a pass only when the command line has no verb other than `cd` and `ael` and no `--root`; otherwise record `exit = code or 1`), and the gate in `checks.integration` placed before the `ledgers.managed(root)` early return, so it holds in every repository: with `ael_hash(root)` not None, require a record with `exit == 0`, `strict`, `change == ctx.change()`, `ael == ael_hash(root)`; otherwise append `msg("ael_not_checked")`. The check is not in `EXEMPTABLE`.
+- [ ] **Step 3: Implement** `checks.ael_hash`, the record in `hook.post_tool` (for each `ael` command whose first argument is `check`: `strict = "--strict" in args`; a pass only when the command line has no verb other than `cd` and `ael` and no `--root`; otherwise record `exit = code or 1`), and the gate in `checks.integration` placed before the `ledgers.managed(root)` early return, so it holds in every repository: with `ael_hash(root)` not None, require a record with `exit == 0`, `strict`, `change == ctx.change()`, `ael == ael_hash(root)`; otherwise append `msg("ael_not_checked")`. The check is not in `EXEMPTABLE`.
 - [ ] **Step 4: Run** `python3 -m unittest discover -s agentloop/lib/tests` — Expected: OK. Then `nix flake check` — Expected: exit 0.
 - [ ] **Step 5: Commit** with `hymme:micro-commit` (`feat(hymme): require a passing ael check before a change leaves`).
 

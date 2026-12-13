@@ -603,6 +603,134 @@ class IntegrationTest(Repo):
         self.assertIn("署名の鍵", self.bash(self.pr)[1])
 
 
+class AelTest(Repo):
+    """A repository with an untracked .ael/: the change also needs a passing `ael check --strict`."""
+
+    CHECK = "ael check --strict --yes"
+    review = IntegrationTest.review
+
+    def setUp(self):
+        super().setUp()
+        self.write("src/rules.py", "def allow(n):\n    return n < 4\n")
+        self.commit("feat: raise the limit")
+        self.pr = "gh pr create --title t --body 'x'"
+        self.write(".ael/kcl.mod", '[package]\nname = "t"\n')
+        self.write(".ael/system.k", 'ael.Component("domain") {\n    forbids = [ref.component("infra")]\n}\n')
+        self.review()
+
+    def ael_runs(self):
+        return [r for r in store.records(self.root, self.key, kind="run") if r.get("entry") == "ael"]
+
+    def out(self):
+        return self.bash(self.pr)[0]
+
+    def test_ael_check_run_is_recorded(self):
+        self.ran(self.CHECK)
+        (r,) = self.ael_runs()
+        self.assertEqual(r["exit"], 0)
+        self.assertIs(r["strict"], True)
+        self.assertEqual(r["change"], checks.Ctx(str(self.root), self.key).change())
+        self.assertEqual(r["ael"], checks.ael_hash(self.root))
+        self.assertIsNotNone(r["ael"])
+
+    def test_ael_check_after_cd_is_recorded(self):
+        self.ran("cd . && " + self.CHECK)
+        self.assertEqual([r["exit"] for r in self.ael_runs()], [0])
+        self.assertEqual(self.out(), 0)
+
+    def test_ael_check_with_other_commands_is_not_a_pass(self):
+        self.ran("ael check --strict | tail -3")
+        self.ran("ael check --strict; true")
+        self.assertTrue(self.ael_runs())
+        self.assertTrue(all(r["exit"] != 0 for r in self.ael_runs()))
+        self.assertEqual(self.out(), 2)
+
+    def test_ael_check_inside_script_is_not_recorded(self):
+        self.ran("bash check.sh")
+        self.assertEqual(self.ael_runs(), [])
+
+    def test_ael_check_with_another_root_is_not_counted(self):
+        self.ran(self.CHECK + " --root /elsewhere")
+        self.assertEqual(self.out(), 2)
+        self.ran(self.CHECK + " --root .")
+        self.assertEqual(self.out(), 0)
+
+    def test_integration_requires_ael_check_record(self):
+        code, err, _ = self.bash(self.pr)
+        self.assertEqual(code, 2)
+        self.assertIn("ael check --strict", err)
+
+    def test_integration_passes_with_ael_check_record(self):
+        self.ran(self.CHECK)
+        self.assertEqual(self.out(), 0)
+
+    def test_integration_counts_strict_check_without_yes(self):
+        self.ran("ael check --strict")
+        self.assertEqual(self.out(), 0)
+
+    def test_integration_rejects_failed_ael_check(self):
+        self.ran(self.CHECK, code=1)
+        self.assertEqual(self.out(), 2)
+
+    def test_integration_ignores_ael_check_without_strict(self):
+        self.ran("ael check --yes")
+        self.assertEqual(self.out(), 2)
+
+    def test_integration_rejects_ael_check_on_changed_diff(self):
+        self.ran(self.CHECK)
+        self.write("src/rules.py", "def allow(n):\n    return n < 9\n")
+        self.commit("feat: raise once more")
+        self.review()
+        self.assertEqual(self.out(), 2)
+
+    def test_ael_check_record_survives_a_rebase(self):
+        self.ran(self.CHECK)
+        sh(self.root, "git", "checkout", "-q", "main")
+        self.write("src/other.py", "X = 1\n")
+        self.commit("feat: other")
+        sh(self.root, "git", "checkout", "-q", "work")
+        sh(self.root, "git", "rebase", "-q", "main")
+        self.assertEqual(self.out(), 0)
+
+    def test_ael_check_record_expires_when_ael_changes(self):
+        self.ran(self.CHECK)
+        self.write(".ael/system.k", "# changed\n")
+        self.assertEqual(self.out(), 2)
+        self.ran(self.CHECK)
+        self.assertEqual(self.out(), 0)
+        (self.root / ".ael" / "system.k").rename(self.root / ".ael" / "arch.k")
+        self.assertEqual(self.out(), 2)
+
+    def test_ael_check_record_ignores_generated_files(self):
+        self.ran(self.CHECK)
+        self.write(".ael/.gen/ael/x.k", "generated\n")
+        self.assertEqual(self.out(), 0)
+
+    def test_ael_check_record_without_merge_base(self):
+        sh(self.root, "git", "checkout", "-q", "--orphan", "lone")
+        sh(self.root, "git", "commit", "-q", "-m", "feat: alone")
+        self.review()
+        self.assertEqual(checks.Ctx(str(self.root), self.key).change(), "none")
+        self.assertEqual(self.out(), 2)
+        self.ran(self.CHECK)
+        self.assertEqual(self.out(), 0)
+
+    def test_integration_requires_ael_check_for_untracked_ael(self):
+        self.assertEqual(sh(self.root, "git", "ls-files", ".ael"), "")
+        self.assertEqual(self.out(), 2)
+
+    def test_integration_without_ael_is_unchanged(self):
+        shutil.rmtree(self.root / ".ael")
+        self.assertEqual(self.out(), 0)
+
+    def test_integration_ignores_ael_without_kcl_mod(self):
+        (self.root / ".ael" / "kcl.mod").unlink()
+        self.assertEqual(self.out(), 0)
+
+    def test_ael_rule_removal_is_not_counted_as_weakening(self):
+        self.assertEqual(checks.weakened('-    forbids = [ref.component("infra")]\n'), [])
+
+
 class ManagedRepoTest(Repo):
     """A repository that keeps hymme ledgers is also held to stages, the real surface and fresh verification."""
 

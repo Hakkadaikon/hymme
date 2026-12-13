@@ -200,6 +200,22 @@ def input_hashes(root, name):
     return {str(p.relative_to(root)): store.sha256_file(p) for p in files if p.exists()}
 
 
+def ael_record(args, at, code, gate, root, ctx):
+    """A direct `ael check` on this repository: a pass only when nothing but cd ran with it."""
+    alone = [v for v, _a, _c, _e in gate.commands if v != "cd"] == ["ael"]
+    roots = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--root"]
+    roots += [a.split("=", 1)[1] for a in args if a.startswith("--root=")]
+    here = all(os.path.realpath(os.path.join(at, r)) == os.path.realpath(root) for r in roots)
+    return {
+        "name": "ael",
+        "entry": "ael",
+        "exit": code if alone and here else code or 1,
+        "strict": "--strict" in args,
+        "change": ctx.change(),
+        "ael": checks.ael_hash(root),
+    }
+
+
 def post_tool(payload, key):
     """Notarize what a Bash command did: verification runs, stage runs, and the hymme tools' own results."""
     if payload.get("tool_name") != "Bash" or key is None:
@@ -257,6 +273,10 @@ def post_tool(payload, key):
     if unheard:  # the command succeeded and the record says failed: nothing else would tell the agent why
         event = payload.get("hook_event_name", "PostToolUse")
         emit(system=msg("axioms_not_alone"), context=msg("axioms_not_alone"), event=event)
+
+    for verb, args, at, _e in gate.commands:
+        if verb == "ael" and args[:1] == ["check"]:
+            store.append("run", ael_record(args, at, code, gate, root, ctx), cwd, key)
 
     for name, prefix in ledgers.parity_commands(root).items():
         if command.strip().startswith(prefix):

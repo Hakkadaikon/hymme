@@ -44,6 +44,8 @@ MESSAGES = {
     "surface_invalid": "統合ゲート: tasks/surface.md が足りない: {why}",
     "surface_not_run": "統合ゲート: この変更に対して、tasks/surface.md の確認のコマンド({command})が通った記録が無い。実システムを動かして確かめる。",
     "weakened": "統合ゲート: 検査を弱める変更がある({what})。`hymme exception request weaken` でユーザーの承認を取る。",
+    "ael_not_checked": "統合ゲート: .ael/ があるのに、この変更と今の .ael/ の中身で `ael check --strict` が 0 で終わった記録が無い。"
+    "`ael check --strict --yes` を Bash で直接実行する(cd 以外と一緒にしない)。",
     "pr_body": "統合ゲート: PR の本文に「{heading}」の見出しが無い。影響の範囲と検証の結果を書く。",
     "protected": "記録の保護: 署名の鍵と記録の置き場({path})は、hymme のツール以外から読み書きできない。",
     "approval_text": "記録の保護: 承認の入力と同じ形の文字列を、ツールの入力に入れることはできない。",
@@ -230,6 +232,15 @@ def proof_hash(root, name):
     return ledgers.sha("".join(f"{p.relative_to(project)}:{store.sha256_file(p)}\n" for p in files))
 
 
+def ael_hash(root):
+    """What .ael/ says now, without the generated .ael/.gen/ (None without .ael/kcl.mod)."""
+    spec = Path(root) / ".ael"
+    if not (spec / "kcl.mod").is_file():
+        return None
+    files = sorted(p for p in spec.rglob("*") if p.is_file() and ".gen" not in p.relative_to(spec).parts)
+    return ledgers.sha("".join(f"{p.relative_to(spec)}:{store.sha256_file(p)}\n" for p in files))
+
+
 def stale_names(ctx, root):
     """Names whose mirrored code this branch changed (1-15, 1-16)."""
     changed = store.changed_files(ctx.cwd, ctx.ref)
@@ -272,6 +283,14 @@ def integration(ctx, body=None):
     what = weakened(branch_diff(ctx.cwd, ctx.ref))
     if what and not ctx.exempt("weaken"):
         out.append(msg("weakened", what="、".join(what)))
+
+    # architecture: .ael/ holds whether or not git tracks it, so this is asked of every repository
+    spec = ael_hash(root)
+    if spec and not any(
+        r.get("exit") == 0 and r.get("strict") and r.get("ael") == spec
+        for r in ctx.recs("run", entry="ael", change=change)
+    ):
+        out.append(msg("ael_not_checked"))
 
     if not ledgers.managed(root):
         return out  # a repository that keeps no hymme ledger is only held to the review and the escape record
