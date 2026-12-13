@@ -20,9 +20,10 @@
       # Agent loop: TLA+ (TLC/SANY) and Apalache. nixpkgs has no official
       # package, so we fetch the release artifacts and wrap them with a JRE.
       # Versions/hashes pinned via nix-prefetch-url; bump both together.
+      # Mirrored in our own release: upstream keeps replacing the v1.8.0 pre-release asset.
       tla2tools = pkgs.fetchurl {
-        url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar";
-        hash = "sha256-8vJDsKggfhZOcpHvFNDB+ue+nH/wDzthOnL8QHrE4io=";
+        url = "https://github.com/Hakkadaikon/hymme/releases/download/tla2tools-1.8.0-20261212/tla2tools.jar";
+        hash = "sha256-YPTwo9WRsVmGgAXDoAx2hZtM1wmop4F6QUtuk4Dwh18=";
       };
       tlaplus = pkgs.runCommand "tlaplus-1.8.0" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
         mkdir -p $out/share/tlaplus $out/bin
