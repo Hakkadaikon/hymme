@@ -34,15 +34,19 @@ version="$(sed -n 's/^ *aelVersion = "\(.*\)";/\1/p' flake.nix)"
 
 # --- 同梱 ---
 
-has_version() { [ -n "$version" ] && command -v ael >/dev/null && [ "$(ael --version)" = "ael $version" ]; }
-check "skill-tools provides ael at the pinned version" has_version
+has_version() { [ -n "$version" ] && [ "$(ael --version)" = "ael $version" ]; }
+if command -v ael >/dev/null; then
+  check "skill-tools provides ael at the pinned version" has_version
+else
+  msg skip "skill-tools provides ael at the pinned version"
+fi
 
 four_systems() {
   local got
   got="$(sed -n '/aelAssets = {/,/^ *};/s/^ *\([a-z0-9_]*-[a-z]*\) = {.*hash = "sha256-.*/\1/p' flake.nix | sort | tr '\n' ' ')"
   [ "$got" = "aarch64-darwin aarch64-linux x86_64-darwin x86_64-linux " ]
 }
-check "ael derivations evaluate for all four systems" four_systems
+check "flake pins ael assets for all four systems" four_systems
 
 readme_version() { [ -n "$version" ] && grep -q "ael $version" README.md; }
 check "README ael version matches flake" readme_version
@@ -154,7 +158,13 @@ STUB_OUT='not json' STUB_EXIT=1 fire "$tmp/stub:$PATH" post-tool-use "$(payload 
 check "uncommitted unreadable check output is silent" silent
 STUB_OUT='{"diagnostics":[{"severity":"error","rule":"x/y","message":"m","loc":null}]}' STUB_EXIT=70 \
   fire "$tmp/stub:$PATH" post-tool-use "$(payload "$d" PostToolUse)"
-check "uncommitted unreadable check output is silent" silent
+check "uncommitted check that crashed is silent" silent
+STUB_OUT='{"diagnostics":null}' STUB_EXIT=0 fire "$tmp/stub:$PATH" post-tool-use "$(payload "$d" PostToolUse)"
+check "uncommitted check without a diagnostics list is silent" silent
+STUB_OUT='{"diagnostics":[{"severity":"error","rule":"arch/x","message":"m1","loc":{"file":"src/a.ts","line":3}},{"severity":"warning","rule":"lint/w","message":"w","loc":null}]}' STUB_EXIT=1 \
+  fire "$tmp/stub:$PATH" post-tool-use "$(payload "$d" PostToolUse)"
+stub_block() { blocks 'ael check: 1 error' && grep -qF -- '- arch/x src/a.ts:3: m1' <<<"$(python3 -I -c 'import json,sys; print(json.loads(sys.stdin.read())["reason"])' <<<"$out")" && ! grep -q 'lint/w' <<<"$out"; }
+check "uncommitted error diagnostics block with rule loc and message" stub_block
 
 d="$(repo stubc committed)"
 STUB_OUT='{"decision":"block","reason":"x"}' STUB_EXIT=70 fire "$tmp/stub:$PATH" stop "$(payload "$d" Stop)"

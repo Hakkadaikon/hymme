@@ -93,7 +93,7 @@ def main(event, raw):
         out = own_check(top)
         if out:
             print(json.dumps(out, ensure_ascii=False))
-    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+    except (OSError, ValueError, AttributeError, TypeError, subprocess.SubprocessError):
         pass
     return 0
 
