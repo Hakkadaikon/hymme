@@ -44,4 +44,31 @@ r="$(mk path)"
 printf '\n${CLAUDE_PLUGIN_ROOT}/skills/nowhere/SKILL.md を Read する。\n' >>"$r/README.md"
 expect 1 'プラグイン内のパスが無い: skills/nowhere/SKILL.md' missing-path "$r"
 
+# AEL の使い方が工程の地図とレビューに載っている
+has() { # has <名前> <ファイル> <文字列...>: ファイルにすべての文字列がある
+  local name="$1" file="$2" s
+  shift 2
+  for s in "$@"; do
+    if ! grep -qF -- "$s" "$file"; then
+      printf '不合格 %s: %s に %s が無い\n' "$name" "$file" "$s"
+      fail=1
+      return
+    fi
+  done
+  printf '合格   %s\n' "$name"
+}
+has "ael-flow is referenced and its links resolve" skills/using-hymme/SKILL.md 'hymme:ael-flow'
+has "ael-flow covers its scenes and the exclude rule" skills/ael-flow/SKILL.md \
+  'ふだんの編集' '既存のリポジトリに入れる' '不変条件を結び付ける' '.git/info/exclude' 'ael contract' 'ael check --yes' 'ael scan --path'
+for stage in '- **設計中**' '- **spec 承認後' '- **実行**' '- **完了前**' '- **レビュー**'; do
+  if grep -F -- "$stage" skills/using-hymme/SKILL.md | grep -q 'ael'; then
+    printf '合格   using-hymme names ael in %s\n' "$stage"
+  else
+    printf '不合格 using-hymme names ael in %s\n' "$stage"
+    fail=1
+  fi
+done
+has "diff-review lists the ael weakening changes" skills/diff-review/references/design.md \
+  'forbids' 'Invariant' 'verified_by' 'Decision' 'waiver' 'ael lock' 'kcl.mod'
+
 exit "$fail"
