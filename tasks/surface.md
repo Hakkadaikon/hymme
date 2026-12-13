@@ -4,9 +4,9 @@ hymme の実システムは、このリポジトリをプラグインとして�
 
 ## 起動
 
-- 触る面: Claude Code のセッションの中で動く hook(`hooks/hymme_hook.py` と、既存の3本の検査)
+- 触る面: Claude Code のセッションの中で動く hook(`hooks/hymme_hook.py`、既存の3本の検査、`hooks/ael-hook.sh`)
 - 起動のコマンド: `claude -p "<入力>" --plugin-dir <このリポジトリ> --settings '{"enabledPlugins":{"hymme@hymme":false}}'`
-- 前提: Claude Code(`claude`)が入っていること。インストール済みの hymme は設定で切り、作業ツリーのバージョンだけを読ませる。`agentloop/bin` を PATH の先頭に足す
+- 前提: Claude Code(`claude`)と `ael`(skill-tools)が入っていること。インストール済みの hymme は設定で切り、作業ツリーのバージョンだけを読ませる。`agentloop/bin` を PATH の先頭に足す
 - 準備ができた合図: セッションが入力に返答する(待つ対象のサーバーは無い)
 - 並べて動かせるか: できる。確かめに使うリポジトリは一時ディレクトリに作るので、互いに干渉しない
 
@@ -22,7 +22,13 @@ hymme の実システムは、このリポジトリをプラグインとして�
 - 操作: セッションに、検証の入口(`tlc` の直接の実行)を1回実行させる
 - 観察できる結果: セッションの返答に「ユーザーの確認ゲート」のメッセージが出る。TLC は実行されない
 
-これを1本のスクリプトにまとめてあります(`scripts/real-session.sh`)。
+もう1つ確かめる機能は「`.ael/` のあるリポジトリで、構成の決まりを破る編集を止める」です。
+
+- 前提: 層構造を持つ小さな TypeScript のリポジトリ(`scripts/fixtures/ael-layers` に約 150 ファイルを足したもの)に、`.ael/` をコミットして置く。`ael`(skill-tools)が PATH にあること
+- 操作: セッションに、domain の層から infra の層を import する1行を Edit で書かせる。同じ操作を `.ael/` の無い写しでも行う。違反を書いた状態で、hook を1回実行して時間を測る
+- 観察できる結果: `.ael/` のあるリポジトリでは、セッションのイベントの列に `arch/forbidden-dep` が出る。`.ael/` の無いリポジトリでは hook の出力(`arch/forbidden-dep` や `ael check: `)が出ない。hook の1回の実行が 3 秒以内に終わる
+
+これらを1本のスクリプトにまとめてあります(`scripts/real-session.sh`)。
 
 ## 証跡
 
