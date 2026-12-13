@@ -42,6 +42,8 @@ MESSAGES = {
     "`&&` か if で失敗時に止まる形にする。",
     "tail_head": "`| tail`/`| head` を経た行での git commit は禁止(パイプの exit がフィルタ側になり、"
     "検証の失敗が exit に出ない)。検証は `grep -q` など判定が exit に出る形にするか、コミットを別コマンドに分ける。",
+    "ael_add": ".ael/ は git の管理外(.git/info/exclude)。ユーザーがコミットするよう指示したときだけ、"
+    "先に .git/info/exclude の .ael/ の行を消してから add する(ael-flow スキル)。",
 }
 
 
@@ -84,6 +86,32 @@ def split_segments(text):
     return segments
 
 
+def git_out(*args, cwd=None):
+    r = subprocess.run(["git", *args], capture_output=True, text=True, cwd=cwd)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def adds_untracked_ael(rest):
+    """git add の引数が、管理外の .ael/(最上位に kcl.mod があり、ls-files に出ない)を指すか。"""
+    top = git_out("rev-parse", "--show-toplevel")
+    if not top or not os.path.isfile(os.path.join(top, ".ael", "kcl.mod")):
+        return False
+    if git_out("ls-files", "--", ".ael", cwd=top):
+        return False
+    paths, after = [], False
+    for a in rest:
+        if after or not a.startswith("-"):
+            paths.append(a)
+        elif a == "--":
+            after = True
+    top = os.path.realpath(top)
+    for p in paths:
+        rel = os.path.relpath(os.path.realpath(os.path.join(os.getcwd(), p)), top)
+        if rel == ".ael" or rel.startswith(".ael" + os.sep):
+            return True
+    return False
+
+
 def check_git(args):
     j = 0
     while j < len(args) and args[j].startswith("-"):
@@ -100,6 +128,9 @@ def check_git(args):
     elif sub == "reset":
         if not marker_fresh("reset-flow.armed"):
             block("reset")
+    elif sub == "add":
+        if adds_untracked_ael(rest):
+            block("ael_add")
     elif sub == "push":
         for a in rest:
             if a == "--force" or re.fullmatch(r"-[A-Za-z0-9]*f[A-Za-z0-9]*", a):

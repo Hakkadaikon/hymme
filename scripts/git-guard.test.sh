@@ -16,11 +16,12 @@ msg() { # msg <code> [args...]: 端末に出すメッセージはここで引く
   esac
 }
 
-# gate <want-exit> <command>
+# gate <want-exit> <command>: hook を $here(既定は $tmp)で実行する
+here="$tmp"
 gate() {
   local got=0
   python3 -I -c 'import json,sys; print(json.dumps({"tool_input": {"command": sys.argv[1]}}))' "$2" |
-    (cd "$tmp" && bash "$hook") >/dev/null 2>&1 || got=$?
+    (cd "$here" && bash "$hook") >/dev/null 2>&1 || got=$?
   if [ "$got" -eq "$1" ]; then
     msg pass "$2" "$got"
   else
@@ -54,5 +55,32 @@ gate 0 'git rebase main'
 gate 0 'git reset --soft HEAD~1'
 echo 1 >"$tmp/.git/rebase-flow.armed"
 gate 2 'git rebase main'
+
+# .ael/ が git の管理外のあいだは、.ael を指す git add を止める
+gate 0 'git add .ael'
+ael="$tmp/ael"
+mkdir -p "$ael/.ael" "$ael/src"
+git -C "$ael" init -q
+printf 'x\n' >"$ael/.ael/kcl.mod"
+printf 'x\n' >"$ael/src/a.ts"
+printf '.ael/\n' >>"$ael/.git/info/exclude"
+here="$ael"
+gate 2 'git add .ael'
+gate 2 'git add .ael/kcl.mod'
+gate 2 'git add ./.ael'
+gate 2 'git add -f .ael'
+gate 2 'git add src/a.ts .ael'
+gate 2 'git add -- .ael'
+gate 0 'git add -A'
+gate 0 'git add .'
+gate 0 'git add src/a.ts'
+here="$ael/src"
+gate 2 'git add ../.ael'
+gate 0 'git add a.ts'
+git -C "$ael" add -f .ael
+git -C "$ael" -c user.email=t@example.com -c user.name=t commit -q -m init
+here="$ael"
+gate 0 'git add .ael'
+here="$tmp"
 
 exit "$fail"

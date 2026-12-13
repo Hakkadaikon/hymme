@@ -3,6 +3,7 @@
 # - git rebase / git pull --rebase: rebase-flow の arm marker(.git/rebase-flow.armed、30分有効)が無ければブロック。
 #   git rebase --abort のみ常時許可(脱出経路)。
 # - git reset: reset-flow の arm marker(.git/reset-flow.armed、30分有効)が無ければブロック。
+# - git add: 最上位の .ael/(kcl.mod あり)が git の管理外のあいだ、.ael を指す add をブロック(-A と . は通す)。
 # - git push: --force/-f(結合短フラグ含む)・値なし/sha なしの --force-with-lease・+refspec を常時ブロック。
 #   検証済み tip を明示した --force-with-lease=<ref>:<sha> のみ許可。
 # - git commit: 同一行で (a) `;` の直前連結、(b) 先行セグメントに `| tail`/`| head` があるとブロック。
