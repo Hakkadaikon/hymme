@@ -655,6 +655,13 @@ class AelTest(Repo):
         self.ran(self.CHECK + " --root .")
         self.assertEqual(self.out(), 0)
 
+    def test_ael_check_after_cd_to_another_repository_is_not_counted(self):
+        other = Path(self.tmp.name) / "other"
+        other.mkdir()
+        sh(other, "git", "init", "-q")
+        self.ran(f"cd {other} && {self.CHECK}")
+        self.assertEqual(self.out(), 2)
+
     def test_integration_requires_ael_check_record(self):
         code, err, _ = self.bash(self.pr)
         self.assertEqual(code, 2)

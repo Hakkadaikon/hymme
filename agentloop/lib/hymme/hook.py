@@ -205,7 +205,12 @@ def ael_record(args, at, code, gate, root, ctx):
     alone = [v for v, _a, _c, _e in gate.commands if v != "cd"] == ["ael"]
     roots = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--root"]
     roots += [a.split("=", 1)[1] for a in args if a.startswith("--root=")]
-    here = all(os.path.realpath(os.path.join(at, r)) == os.path.realpath(root) for r in roots)
+    try:
+        here = all(os.path.realpath(os.path.join(at, r)) == os.path.realpath(root) for r in roots) and (
+            roots or store.toplevel(at) == root
+        )
+    except store.NoRepo:
+        here = False
     return {
         "name": "ael",
         "entry": "ael",
