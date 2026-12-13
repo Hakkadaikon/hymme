@@ -68,6 +68,12 @@ for stage in '- **設計中**' '- **spec 承認後' '- **実行**' '- **完了�
     fail=1
   fi
 done
+if grep -F -- '- **設計中**' skills/using-hymme/SKILL.md | grep -q '既存のリポジトリに入れる'; then
+  printf '合格   using-hymme says what to do without .ael\n'
+else
+  printf '不合格 using-hymme says what to do without .ael\n'
+  fail=1
+fi
 has "diff-review lists the ael weakening changes" skills/diff-review/references/design.md \
   'forbids' 'Invariant' 'verified_by' 'Decision' 'waiver' 'ael lock' 'kcl.mod'
 
