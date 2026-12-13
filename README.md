@@ -337,6 +337,7 @@ nix profile install .#skill-tools
 | 種類 | コマンド |
 | --- | --- |
 | 検証のツール | `tlc`、`sany`、`apalache-mc`、`lake`、`lean` |
+| 構成の検査 | `ael`(AEL。`.ael/` のあるリポジトリで hook と `ael-flow` スキルが使う) |
 | `agentloop/bin` のスクリプト | `agentloop-outer`、`agentloop-middle`、`agentloop-inner`、`smt_oracle.py`、`trace_check.py`、`verifiability.py`、`lean_axioms.py` など |
 | `hymme` コマンド | 承認の申請、欠陥の記録、状態遷移図、ログの採取 |
 
@@ -374,6 +375,12 @@ TLA+ の v1.8.0 は先行版で、上流は `tla2tools.jar` を差し替え続�
 
 - 上げるとき: 上流の jar を落とし、`sha256` が GitHub のリリース資産のダイジェストと一致することを確かめてから、hymme の Release に置く。`flake.nix` の URL とハッシュを一緒に更新する。
 - 理由: 上流の差し替えでビルドが止まらないようにする。ダイジェストの照合は、取得経路の改ざんと区別するため。
+
+### AEL のバージョン
+
+flake は ael 0.2.0 のリリースの成果物を、システムごとに固定したハッシュで取得する(`flake.nix` の `aelVersion` と `aelAssets`)。Linux では `autoPatchelfHook` でローダーを合わせる。
+
+- 上げるとき: `aelVersion` を変え、リリースの `SHA256SUMS` に載った4つの資産(`ael-<triple>.tar.gz`)のハッシュを SRI の形にして、`aelAssets` の4つを一緒に更新する。`scripts/ael-hook.test.sh` が、`ael --version` とこの README の版が `aelVersion` と合うかを確かめる。
 
 ### 含めていないもの
 

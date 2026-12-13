@@ -49,6 +49,29 @@
           --set JAVA_HOME ${pkgs.jdk}
       '';
 
+      # Architecture checks: AEL (https://ael.sh). Release binaries, pinned per system
+      # against the release's SHA256SUMS; bump aelVersion and all four hashes together.
+      aelVersion = "0.2.0";
+      aelAssets = {
+        aarch64-darwin = { triple = "aarch64-apple-darwin"; hash = "sha256-KNmJ2R79EyQEIx9KQqtDxjrbUYwk4MbBg2qik9RgBdw="; };
+        x86_64-darwin = { triple = "x86_64-apple-darwin"; hash = "sha256-f3/om3kOAVSy93dcsxt121VoypCmOOHTPE2PH90DL2E="; };
+        aarch64-linux = { triple = "aarch64-unknown-linux-gnu"; hash = "sha256-Hi5/I9Cg/xZ1Wgq5SZBabt3aEChxuFl3F6nYDS1Y5fA="; };
+        x86_64-linux = { triple = "x86_64-unknown-linux-gnu"; hash = "sha256-KX4562CLB2/vwgNPBem0CGHXCmY2COK4dEJ9TNEvbSk="; };
+      };
+      ael = let asset = aelAssets.${system}; in pkgs.stdenvNoCC.mkDerivation {
+        pname = "ael";
+        version = aelVersion;
+        src = pkgs.fetchurl {
+          url = "https://github.com/0xff-ai/ael/releases/download/v${aelVersion}/ael-${asset.triple}.tar.gz";
+          inherit (asset) hash;
+        };
+        sourceRoot = ".";
+        # autoPatchelfHook sets the Linux loader; it leaves a static binary alone.
+        nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.autoPatchelfHook ];
+        buildInputs = pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.stdenv.cc.cc.lib ];
+        installPhase = "install -Dm755 ael $out/bin/ael";
+      };
+
       # python3 with what the oracles import: Z3 (smt_oracle.py), lizard (verifiability.py).
       python = pkgs.python3.withPackages (ps: [ ps.z3-solver ps.lizard ]);
 
@@ -71,6 +94,7 @@
         tlaplus
         apalache
         pkgs.gnumake
+        ael          # architecture checks (hooks/ael-hook.sh, the ael-flow skill)
         python       # runs the loop oracles (mutate / trace->gherkin / trace check / smt)
         pkgs.elan    # formal verification: Lean 4 toolchain manager (lake + lean)
         # ponytail: doorstop isn't in nixpkgs; `uv pip install doorstop` only when
@@ -84,7 +108,7 @@
     in
     {
       packages = {
-        inherit tlaplus apalache agentloopTools;
+        inherit tlaplus apalache agentloopTools ael;
         # Named `skill-tools` (not `tools`) so it shows a distinct profile entry
         # from dotfiles' own `tools`, which lets `nix profile upgrade skill-tools`
         # target it by name.
@@ -120,6 +144,12 @@
       checks.hymme-core = pkgs.runCommand "hymme-core" { nativeBuildInputs = [ pkgs.python3 pkgs.git tlaplus ]; } ''
         cp -r ${self} src && chmod -R u+w src
         HOME=$TMPDIR bash src/scripts/hymme-core.test.sh
+        touch $out
+      '';
+
+      checks.ael-hook = pkgs.runCommand "ael-hook" { nativeBuildInputs = [ ael pkgs.python3 pkgs.git ]; } ''
+        cp -r ${self} src && chmod -R u+w src
+        HOME=$TMPDIR bash src/scripts/ael-hook.test.sh
         touch $out
       '';
 
